@@ -1,0 +1,13 @@
+i want a pretty terminal app on windows to manage multiple cli interfaces, typically claude code or codex. 
+
+The terminal behaviors should work the same as windows system "terminal" app
+I want the terminal app to have several tabs for different terminals. The tabs should be on the left side of the window
+I want to add a right click menu in the windows explorer, "open terminal in prettyTerminal"
+I want to able to select an emoji or icon for each terminal tab, so that i can easily remember who are they.
+The app should able to remember the icon for each terminal according to their working path, so that i dont need to reassign
+I want the app to able to remember recent terminal paths, so that i can reopen them, as long as i remember the path name or icon
+When i click close, ask me if i want to close a single tab or not. Never close all tabs from the close botton on the right top corner of the window. In the menu, there can be a close all  option. But you should remember all the running sections and let me resume/reopen all the tabs, like chrome.
+I would be great if the tabs/icons can show if the claude/codex in the terminal is run/done/waiting for input.
+
+propose 5 names for the app for me to choose
+propose what programming language should i use and plan the features and implementation plan

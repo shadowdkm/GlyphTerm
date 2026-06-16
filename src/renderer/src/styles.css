@@ -1,0 +1,485 @@
+:root {
+  --bg: #1e1e2e;
+  --bg-alt: #181825;
+  --strip: #11111b;
+  --fg: #cdd6f4;
+  --muted: #6c7086;
+  --accent: #89b4fa;
+  --hover: #313244;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.app {
+  display: flex;
+  height: 100%;
+}
+
+/* ---- Left vertical tab strip ---- */
+.tab-strip {
+  display: flex;
+  flex-direction: column;
+  width: 200px;
+  min-width: 200px;
+  background: var(--strip);
+  border-right: 1px solid #000;
+  padding: 8px 6px;
+  gap: 4px;
+}
+
+.tab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+  transition: background 0.12s ease;
+}
+
+/* Status mark, top-left corner of the tab icon. */
+.tab__badge {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  /* Dark outline keeps the colored mark legible over any icon. */
+  text-shadow: 0 0 2px #11111b, 0 0 1px #11111b;
+}
+
+.tab__badge--waiting {
+  color: #f9e2af;
+}
+
+.tab__badge--idle {
+  color: #a6e3a1;
+}
+
+/* Running: a spinning ring instead of a glyph. */
+.tab__badge--running {
+  top: -4px;
+  left: -5px;
+  border: 1.5px solid #89b4fa;
+  border-top-color: transparent;
+  border-radius: 50%;
+  text-shadow: none;
+  animation: status-spin 0.7s linear infinite;
+}
+
+@keyframes status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tab:hover {
+  background: var(--hover);
+}
+
+.tab--active {
+  background: linear-gradient(
+    90deg,
+    rgba(137, 180, 250, 0.18),
+    rgba(137, 180, 250, 0.06)
+  );
+  color: #fff;
+}
+
+/* Rounded accent pill on the left edge of the active tab. */
+.tab--active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 60%;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+
+.tab-strip--compact .tab--active::before {
+  height: 70%;
+}
+
+.tab__glyph {
+  position: relative;
+  font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tab-icon-glyph {
+  line-height: 1;
+}
+
+.tab-icon-img {
+  display: block;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.tab__title {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab__close {
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 4px;
+  border-radius: 4px;
+  opacity: 0;
+}
+
+.tab:hover .tab__close {
+  opacity: 1;
+}
+
+.tab__close:hover {
+  background: #f38ba8;
+  color: #11111b;
+}
+
+.tab__rename {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--fg);
+  font-size: 13px;
+  padding: 2px 6px;
+  outline: none;
+}
+
+/* ---- Compact (icons-only) mode ---- */
+.tab-strip--compact {
+  width: 52px;
+  min-width: 52px;
+}
+
+.tab-strip--compact .tab {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+/* ---- Footer buttons ---- */
+.tab-strip__footer {
+  display: flex;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid #000;
+}
+
+.tab-strip--compact .tab-strip__footer {
+  flex-direction: column;
+}
+
+.strip-btn {
+  flex: 1;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  padding: 6px;
+  cursor: pointer;
+}
+
+.strip-btn:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+/* ---- Context menu ---- */
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 168px;
+  background: var(--bg-alt);
+  border: 1px solid #000;
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.context-menu__item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.context-menu__item:hover {
+  background: var(--hover);
+}
+
+.context-menu__item--danger {
+  color: #f38ba8;
+}
+
+.context-menu__item--danger:hover {
+  background: #f38ba8;
+  color: #11111b;
+}
+
+/* ---- Emoji picker ---- */
+.emoji-picker {
+  position: fixed;
+  z-index: 1001;
+  width: 268px;
+  background: var(--bg-alt);
+  border: 1px solid #000;
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Keep wheel-scroll but hide the scrollbars. */
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* legacy Edge */
+}
+
+.emoji-grid::-webkit-scrollbar {
+  display: none; /* Chromium / Electron */
+}
+
+.emoji-cell {
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.emoji-cell:hover {
+  background: var(--hover);
+}
+
+.emoji-cell--active {
+  background: var(--accent);
+}
+
+.emoji-custom {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.emoji-custom input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--hover);
+  border-radius: 6px;
+  color: var(--fg);
+  padding: 6px 8px;
+  font-size: 13px;
+  outline: none;
+}
+
+.emoji-custom input:focus {
+  border-color: var(--accent);
+}
+
+.emoji-custom button {
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #11111b;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.emoji-custom button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.emoji-divider {
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+  margin: 10px 0 6px;
+}
+
+.emoji-paste-btn {
+  width: 100%;
+  margin-top: 8px;
+  border: 1px dashed var(--hover);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  padding: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.emoji-paste-btn:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
+.emoji-paste-note {
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 6px;
+}
+
+.emoji-hint {
+  margin-top: 8px;
+  color: #f9e2af;
+  font-size: 12px;
+}
+
+/* ---- Close dialog ---- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal {
+  width: 360px;
+  background: var(--bg-alt);
+  border: 1px solid #000;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+
+.modal__title {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+
+.modal__body {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.modal__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modal__btn {
+  border: none;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--fg);
+  padding: 10px 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.modal__btn:hover {
+  background: #45475a;
+}
+
+.modal__btn--danger {
+  background: #f38ba8;
+  color: #11111b;
+}
+
+.modal__btn--danger:hover {
+  background: #eba0ac;
+}
+
+.modal__btn--ghost {
+  background: transparent;
+  color: var(--muted);
+}
+
+.modal__btn--ghost:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+/* ---- Terminal area ---- */
+.terminal-area {
+  flex: 1;
+  position: relative;
+  background: var(--bg);
+}
+
+.terminal-view {
+  position: absolute;
+  inset: 0;
+  padding: 6px;
+}
+
+.empty-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted);
+}
