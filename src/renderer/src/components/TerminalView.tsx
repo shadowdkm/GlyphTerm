@@ -69,15 +69,47 @@ export default function TerminalView({
     window.glyph.createTerminal(id, { cwd, cols: term.cols, rows: term.rows })
     resetMouseModes()
 
-    // User keystrokes -> PTY. Also reconstruct the current line so we can spot
-    // an `ssh …` command and remember it for reconnect-on-restore.
+    // Detect `ssh …` commands to remember for reconnect-on-restore. Two
+    // sources so we catch every way a command reaches the prompt:
+    //  1) `lineBuf` — reconstructed from keystrokes; handles typing and paste
+    //     (no echo-timing race), but not history recall (arrow keys aren't text).
+    //  2) the on-screen line under the cursor — read when Enter is pressed;
+    //     captures whatever is actually there (history recall, line edits…).
+    const SSH_CMD = /^(ssh\s+\S.*?)\s*$/
+
+    // Reconstruct the logical (unwrapped) line the cursor sits on.
+    const readPromptLine = (): string => {
+      const buf = term.buffer.active
+      const parts: string[] = []
+      for (let row = buf.baseY + buf.cursorY, guard = 0; row >= 0 && guard < 64; guard++, row--) {
+        const line = buf.getLine(row)
+        if (!line) break
+        parts.unshift(line.translateToString(true))
+        if (!line.isWrapped) break // reached the start of the logical line
+      }
+      return parts.join('')
+    }
+
     let lineBuf = ''
+    const detectSsh = (): void => {
+      const typed = lineBuf.match(SSH_CMD)
+      if (typed) {
+        onDetectRef.current(id, typed[1])
+        return
+      }
+      // Fall back to the screen (normal buffer only, so we don't match text
+      // inside a TUI). Strip the shell prompt up to its last delimiter.
+      if (term.buffer.active.type !== 'normal') return
+      const afterPrompt = readPromptLine().replace(/^.*[>$#%❯»]\s+/u, '')
+      const recalled = afterPrompt.match(SSH_CMD)
+      if (recalled) onDetectRef.current(id, recalled[1])
+    }
+
     const inputSub = term.onData((data) => {
       window.glyph.write(id, data)
       for (const ch of data) {
         if (ch === '\r' || ch === '\n') {
-          const m = lineBuf.match(/^\s*(ssh\s+\S.*?)\s*$/)
-          if (m) onDetectRef.current(id, m[1])
+          detectSsh()
           lineBuf = ''
         } else if (ch === '\x7f' || ch === '\b') {
           lineBuf = lineBuf.slice(0, -1)
