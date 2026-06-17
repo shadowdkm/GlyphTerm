@@ -26,8 +26,10 @@ export const IpcChannel = {
   ClipboardWriteText: 'clipboard:write-text',
   /** invoke: returns the persisted PersistedState (or null on first run). */
   StateLoad: 'state:load',
-  /** send: persist the full PersistedState to disk. */
+  /** send: persist the full PersistedState to disk (debounced by renderer). */
   StateSave: 'state:save',
+  /** invoke: persist immediately and resolve once written (used before quit). */
+  StateSaveNow: 'state:save-now',
   /** send: allow the pending window close to proceed (quit the app). */
   AppQuit: 'app:quit',
   /** invoke: returns whether the Explorer "Open in GlyphTerm" menu is installed. */
@@ -49,6 +51,8 @@ export interface PersistedTab {
   image?: string
   title: string
   cwd: string
+  /** Last `ssh …` command run in this tab, suggested for reconnect on restore. */
+  reconnect?: string
 }
 
 export interface PersistedState {

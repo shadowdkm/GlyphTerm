@@ -6,11 +6,17 @@
   "author": "",
   "license": "MIT",
   "scripts": {
+    "patch:pty": "node scripts/patch-pty.cjs",
+    "postinstall": "node scripts/patch-pty.cjs",
+    "predev": "node scripts/patch-pty.cjs",
     "dev": "electron-vite dev",
+    "prebuild": "node scripts/patch-pty.cjs",
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "predist": "node scripts/patch-pty.cjs",
     "dist": "electron-vite build && electron-builder",
+    "predist:dir": "node scripts/patch-pty.cjs",
     "dist:dir": "electron-vite build && electron-builder --dir"
   },
   "build": {

@@ -24,7 +24,6 @@ function refreshMenu(): void {
   buildAppMenu(mainWindow, {
     explorerEnabled,
     recentDirs,
-    onQuit: quit,
     onOpenRecent: openPath,
     onSetExplorer: (enabled) => {
       if (enabled) enableExplorerIntegration()
@@ -137,6 +136,10 @@ function registerIpc(): void {
 
   ipcMain.handle(IpcChannel.StateLoad, () => loadState())
   ipcMain.on(IpcChannel.StateSave, (_e, state: PersistedState) =>
+    saveState(state)
+  )
+  // Synchronous save used right before quit so nothing is lost to the debounce.
+  ipcMain.handle(IpcChannel.StateSaveNow, (_e, state: PersistedState) =>
     saveState(state)
   )
 

@@ -48,6 +48,10 @@ const api = {
   saveState(state: PersistedState): void {
     ipcRenderer.send(IpcChannel.StateSave, state)
   },
+  /** Persist immediately; resolves once the file is written. */
+  flushState(state: PersistedState): Promise<void> {
+    return ipcRenderer.invoke(IpcChannel.StateSaveNow, state)
+  },
 
   /** Allow the pending window close to proceed (quit the app). */
   quit(): void {

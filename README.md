@@ -20,6 +20,8 @@ A pretty Windows terminal multiplexer for juggling multiple CLI sessions — bui
 
 - **Session restore** — tabs, icons, names, and working directories are remembered and reopened on next launch (like Chrome).
 
+- **SSH reconnect memory** — if a tab ran `ssh …`, GlyphTerm remembers it and, on restore, shows a one-click *Reconnect* banner (status badges still work for Claude/Codex running remotely, since they're detected from the terminal stream).
+
 - **Close protection** — the window's close button never quits outright; it asks whether to close the current tab or close everything.
 
 - **Recent directories** — *File → Recent Directories* reopens a terminal in any folder you've used recently.

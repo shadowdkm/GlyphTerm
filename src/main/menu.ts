@@ -4,7 +4,6 @@ import { IpcEvent, MenuCommand } from '../shared/ipc'
 export interface MenuOptions {
   explorerEnabled: boolean
   recentDirs: string[]
-  onQuit: () => void
   onOpenRecent: (dir: string) => void
   onSetExplorer: (enabled: boolean) => void
 }
@@ -34,17 +33,18 @@ export function buildAppMenu(win: BrowserWindow, opts: MenuOptions): void {
         { type: 'separator' },
         { label: 'Recent Directories', submenu: recentSubmenu },
         { type: 'separator' },
-        { label: 'Close All && Quit', click: opts.onQuit }
+        { label: 'Close All && Quit', click: () => send('close-all') }
       ]
     },
     {
+      // Only Paste is wired as a menu role — it provides the single, reliable
+      // Ctrl+V for both input fields and the terminal. Copy/Cut/SelectAll are
+      // omitted on purpose: their Ctrl+C/X/A accelerators collide with terminal
+      // control keys, and a menu Copy of an xterm selection grabs the (empty)
+      // DOM selection and would clobber the clipboard. Terminal copy is handled
+      // directly in TerminalView (Ctrl+C / right-click).
       label: 'Edit',
-      submenu: [
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' }
-      ]
+      submenu: [{ role: 'paste' }]
     },
     {
       label: 'View',

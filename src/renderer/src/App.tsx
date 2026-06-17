@@ -13,6 +13,27 @@ function basename(dir: string): string {
   return dir.split(/[\\/]/).filter(Boolean).pop() ?? dir
 }
 
+/** ssh option flags that consume the following token as their value. */
+const SSH_VALUE_FLAGS = new Set([
+  '-b', '-c', '-D', '-E', '-e', '-F', '-I', '-i', '-J', '-L', '-l',
+  '-m', '-O', '-o', '-p', '-Q', '-R', '-S', '-W', '-w'
+])
+
+/** Extracts the destination host from an `ssh …` command (null if none). */
+function sshHost(command: string): string | null {
+  const tokens = command.trim().split(/\s+/).slice(1) // drop "ssh"
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]
+    if (t.startsWith('-')) {
+      if (SSH_VALUE_FLAGS.has(t)) i++ // skip this flag's value token
+      continue
+    }
+    // First bare token is the destination, possibly user@host.
+    return t.includes('@') ? (t.split('@').pop() as string) : t
+  }
+  return null
+}
+
 export default function App(): JSX.Element {
   const [tabs, setTabs] = useState<Tab[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -33,9 +54,32 @@ export default function App(): JSX.Element {
   const tabsRef = useRef(tabs)
   const iconsRef = useRef(iconsByPath)
   const activeIdRef = useRef(activeId)
+  const recentDirsRef = useRef(recentDirs)
   tabsRef.current = tabs
   iconsRef.current = iconsByPath
   activeIdRef.current = activeId
+  recentDirsRef.current = recentDirs
+
+  /** Flush the latest state to disk immediately (bypasses the save debounce). */
+  const persistNow = useCallback(async () => {
+    await window.glyph.flushState({
+      tabs: tabsRef.current.map((t) => ({
+        glyph: t.glyph,
+        image: t.image,
+        title: t.title,
+        cwd: t.cwd,
+        reconnect: t.reconnect
+      })),
+      iconsByPath: iconsRef.current,
+      recentDirs: recentDirsRef.current
+    })
+  }, [])
+
+  /** Save everything, then quit. Used by every quit path. */
+  const flushAndQuit = useCallback(async () => {
+    await persistNow()
+    window.glyph.quit()
+  }, [persistNow])
 
   const addTab = useCallback((cwd: string = window.glyph.homeDir, title?: string) => {
     const remembered = iconsRef.current[cwd]
@@ -58,6 +102,42 @@ export default function App(): JSX.Element {
   const setStatus = useCallback((id: string, status: TerminalStatus) => {
     setStatuses((prev) =>
       prev[id] === status ? prev : { ...prev, [id]: status }
+    )
+  }, [])
+
+  /**
+   * Remember an `ssh …` command typed in a tab (for reconnect on restore) and
+   * label the tab with the host (title + 🌐 glyph). Doesn't touch a custom
+   * image or the icon-by-path memory.
+   */
+  const rememberReconnect = useCallback((id: string, command: string) => {
+    const host = sshHost(command)
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              reconnect: command,
+              title: host ?? t.title,
+              glyph: host ? '🌐' : t.glyph
+            }
+          : t
+      )
+    )
+  }, [])
+
+  /** Run the remembered reconnect command and hide the suggestion. */
+  const reconnect = useCallback((id: string) => {
+    const tab = tabsRef.current.find((t) => t.id === id)
+    if (tab?.reconnect) window.glyph.write(id, tab.reconnect + '\r')
+    setTabs((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, suggestReconnect: false } : t))
+    )
+  }, [])
+
+  const dismissReconnect = useCallback((id: string) => {
+    setTabs((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, suggestReconnect: false } : t))
     )
   }, [])
 
@@ -116,7 +196,10 @@ export default function App(): JSX.Element {
           glyph: pt.glyph,
           image: pt.image,
           title: pt.title,
-          cwd: pt.cwd
+          cwd: pt.cwd,
+          reconnect: pt.reconnect,
+          // Offer to reconnect a remembered ssh session on restore.
+          suggestReconnect: !!pt.reconnect
         }))
         setTabs(restored)
         setActiveId(restored[0].id)
@@ -143,7 +226,7 @@ export default function App(): JSX.Element {
           if (activeIdRef.current) closeTab(activeIdRef.current)
           break
         case 'close-all':
-          setClosing(true)
+          void flushAndQuit()
           break
         case 'toggle-compact':
           setCompact((c) => !c)
@@ -158,7 +241,7 @@ export default function App(): JSX.Element {
       offOpen()
       offMenu()
     }
-  }, [addTab, closeTab])
+  }, [addTab, closeTab, flushAndQuit])
 
   // Push recent dirs to the main process so the File menu stays in sync.
   useEffect(() => {
@@ -174,7 +257,8 @@ export default function App(): JSX.Element {
           glyph: t.glyph,
           image: t.image,
           title: t.title,
-          cwd: t.cwd
+          cwd: t.cwd,
+          reconnect: t.reconnect
         })),
         iconsByPath,
         recentDirs
@@ -206,6 +290,10 @@ export default function App(): JSX.Element {
             cwd={tab.cwd}
             active={tab.id === activeId}
             onStatus={setStatus}
+            onDetectReconnect={rememberReconnect}
+            suggestReconnect={tab.suggestReconnect ? tab.reconnect ?? null : null}
+            onReconnect={() => reconnect(tab.id)}
+            onDismissReconnect={() => dismissReconnect(tab.id)}
           />
         ))}
         {tabs.length === 0 && (
@@ -220,7 +308,7 @@ export default function App(): JSX.Element {
             if (activeId) closeTab(activeId)
             setClosing(false)
           }}
-          onQuit={() => window.glyph.quit()}
+          onQuit={() => void flushAndQuit()}
           onCancel={() => setClosing(false)}
         />
       )}

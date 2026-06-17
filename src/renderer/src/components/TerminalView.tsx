@@ -8,6 +8,12 @@ interface Props {
   cwd: string
   active: boolean
   onStatus: (id: string, status: TerminalStatus) => void
+  /** Called when an `ssh …` command is typed, so it can be remembered. */
+  onDetectReconnect: (id: string, command: string) => void
+  /** Non-null shows a "reconnect to <command>" banner over the terminal. */
+  suggestReconnect: string | null
+  onReconnect: () => void
+  onDismissReconnect: () => void
 }
 
 /** Idle delay before classifying a quiet terminal. */
@@ -22,14 +28,20 @@ export default function TerminalView({
   id,
   cwd,
   active,
-  onStatus
+  onStatus,
+  onDetectReconnect,
+  suggestReconnect,
+  onReconnect,
+  onDismissReconnect
 }: Props): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
-  // Keep the latest callback without re-running the one-time setup effect.
+  // Keep the latest callbacks without re-running the one-time setup effect.
   const onStatusRef = useRef(onStatus)
+  const onDetectRef = useRef(onDetectReconnect)
   onStatusRef.current = onStatus
+  onDetectRef.current = onDetectReconnect
 
   // One-time setup: build the terminal, spawn the PTY, wire I/O.
   useEffect(() => {
@@ -47,10 +59,35 @@ export default function TerminalView({
     termRef.current = term
     fitRef.current = fit
 
-    window.glyph.createTerminal(id, { cwd, cols: term.cols, rows: term.rows })
+    // Disable every mouse-tracking mode. A TUI that exits or is killed without
+    // resetting (Claude Code / Codex) can leave mouse reporting stuck on, which
+    // leaks `<…M` reports into the next program's input. We reset on spawn, when
+    // a TUI hands back to the shell, and on exit.
+    const resetMouseModes = (): void =>
+      term.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l')
 
-    // User keystrokes -> PTY.
-    const inputSub = term.onData((data) => window.glyph.write(id, data))
+    window.glyph.createTerminal(id, { cwd, cols: term.cols, rows: term.rows })
+    resetMouseModes()
+
+    // User keystrokes -> PTY. Also reconstruct the current line so we can spot
+    // an `ssh …` command and remember it for reconnect-on-restore.
+    let lineBuf = ''
+    const inputSub = term.onData((data) => {
+      window.glyph.write(id, data)
+      for (const ch of data) {
+        if (ch === '\r' || ch === '\n') {
+          const m = lineBuf.match(/^\s*(ssh\s+\S.*?)\s*$/)
+          if (m) onDetectRef.current(id, m[1])
+          lineBuf = ''
+        } else if (ch === '\x7f' || ch === '\b') {
+          lineBuf = lineBuf.slice(0, -1)
+        } else if (ch === '\x03' || ch === '\x15') {
+          lineBuf = '' // Ctrl+C / Ctrl+U abandon the line
+        } else if (ch >= ' ') {
+          lineBuf += ch
+        }
+      }
+    })
 
     const paste = async () => {
       const text = await window.glyph.readClipboardText()
@@ -61,21 +98,15 @@ export default function TerminalView({
       if (sel) window.glyph.writeClipboardText(sel)
     }
 
-    // Windows-Terminal-style clipboard shortcuts. Electron has no edit-menu
-    // roles wired, so the default Ctrl+V never reaches xterm — handle it here.
+    // Clipboard keys. NOTE: paste (Ctrl+V) is intentionally NOT handled here —
+    // the Edit menu's Paste role already pastes into the focused xterm, and
+    // handling it here too caused a double paste. We only handle copy: Ctrl+C
+    // copies a selection (else falls through as the interrupt signal).
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== 'keydown' || !e.ctrlKey) return true
-      const key = e.key.toLowerCase()
-      if (key === 'v') {
-        void paste()
+      if (e.key.toLowerCase() === 'c' && term.hasSelection()) {
+        copySelection()
         return false
-      }
-      if (key === 'c') {
-        // Copy only when there's a selection; otherwise let Ctrl+C interrupt.
-        if (term.hasSelection()) {
-          copySelection()
-          return false
-        }
       }
       return true
     })
@@ -135,6 +166,9 @@ export default function TerminalView({
         markTui()
         onStatusRef.current(id, 'running')
       } else {
+        // An alt-screen TUI just returned to the shell — clear any mouse
+        // tracking it left enabled.
+        if (everAlt) resetMouseModes()
         classifyQuiet()
       }
       scheduleClassify()
@@ -150,6 +184,7 @@ export default function TerminalView({
     })
     const offExit = window.glyph.onExit((e) => {
       if (e.id !== id) return
+      resetMouseModes()
       term.write('\r\n\x1b[90m[process exited]\x1b[0m\r\n')
       clearTimeout(idleTimer)
       onStatusRef.current(id, everTui ? 'idle' : 'plain')
@@ -190,9 +225,27 @@ export default function TerminalView({
 
   return (
     <div
-      ref={containerRef}
       className="terminal-view"
       style={{ display: active ? 'block' : 'none' }}
-    />
+    >
+      {suggestReconnect && (
+        <div className="reconnect-banner">
+          <span className="reconnect-banner__text">
+            Reconnect: <code>{suggestReconnect}</code>
+          </span>
+          <button className="reconnect-banner__btn" onClick={onReconnect}>
+            Reconnect
+          </button>
+          <button
+            className="reconnect-banner__dismiss"
+            aria-label="Dismiss"
+            onClick={onDismissReconnect}
+          >
+            ×
+          </button>
+        </div>
+      )}
+      <div ref={containerRef} className="terminal-view__term" />
+    </div>
   )
 }
