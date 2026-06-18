@@ -19,6 +19,17 @@ interface Props {
 /** Idle delay before classifying a quiet terminal. */
 const IDLE_MS = 600
 
+/** Output sequences that enable / disable mouse tracking. */
+const MOUSE_ON_RE = /\x1b\[\?100[0-3]h/
+const MOUSE_OFF_RE = /\x1b\[\?100[0-3]l/
+
+/**
+ * A Windows shell prompt: a drive path ending in `>` (e.g. `PS C:\Users\me>`,
+ * `C:\Users\me>`). Deliberately specific so it won't match a TUI's own UI —
+ * used to confirm we're back at the shell before clearing a stuck mouse mode.
+ */
+const SHELL_PROMPT_RE = /[A-Za-z]:\\[^\n]*>\s*$/
+
 /**
  * Owns one xterm.js instance bound to the PTY of matching `id`. The instance
  * is created once and kept mounted (toggled via CSS) so scrollback and the
@@ -168,6 +179,7 @@ export default function TerminalView({
       /\x1b\[\?(?:1049|1047|47|2026)h/
     let everTui = false
     let everAlt = false
+    let mouseOn = false // mouse tracking currently enabled (tracked from output)
     let idleTimer: ReturnType<typeof setTimeout> | undefined
 
     const markTui = (): void => {
@@ -178,6 +190,16 @@ export default function TerminalView({
       term.options.cursorBlink = false
     }
     const classifyQuiet = (): void => {
+      // Safety net for inline TUIs (Codex) that don't switch buffers: if the
+      // terminal is quiet, back at a real shell prompt, but mouse tracking is
+      // still on, an app left it stuck — clear it so mouse moves don't leak
+      // `<…M` reports into the next command.
+      if (mouseOn && term.buffer.active.type === 'normal') {
+        if (SHELL_PROMPT_RE.test(readPromptLine())) {
+          resetMouseModes()
+          mouseOn = false
+        }
+      }
       if (!everTui) {
         onStatusRef.current(id, 'plain')
         return
@@ -200,7 +222,10 @@ export default function TerminalView({
       } else {
         // An alt-screen TUI just returned to the shell — clear any mouse
         // tracking it left enabled.
-        if (everAlt) resetMouseModes()
+        if (everAlt) {
+          resetMouseModes()
+          mouseOn = false
+        }
         classifyQuiet()
       }
       scheduleClassify()
@@ -211,12 +236,15 @@ export default function TerminalView({
       if (e.id !== id) return
       term.write(e.data)
       if (TUI_ENTER_RE.test(e.data)) markTui()
+      if (MOUSE_ON_RE.test(e.data)) mouseOn = true
+      else if (MOUSE_OFF_RE.test(e.data)) mouseOn = false
       onStatusRef.current(id, everTui ? 'running' : 'plain')
       scheduleClassify()
     })
     const offExit = window.glyph.onExit((e) => {
       if (e.id !== id) return
       resetMouseModes()
+      mouseOn = false
       term.write('\r\n\x1b[90m[process exited]\x1b[0m\r\n')
       clearTimeout(idleTimer)
       onStatusRef.current(id, everTui ? 'idle' : 'plain')

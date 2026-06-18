@@ -92,6 +92,7 @@ src/
 - `window.glyph.onData` broadcasts ALL terminals' output to every renderer subscriber; each `TerminalView` filters by `id`. Keep this in mind when adding terminals.
 - xterm must be re-`fit()`ed when a hidden tab becomes visible (a `display:none` container measures as 0); `TerminalView` does this in an `active`-keyed effect plus a `ResizeObserver`.
 - **Clipboard:** Paste is wired ONLY via the Edit menu's `paste` role (one reliable Ctrl+V for both input fields and the focused xterm). Do NOT also handle Ctrl+V in `TerminalView` — that double-pastes. Copy is handled in `TerminalView` (Ctrl+C on a selection, or right-click) because a menu `copy` role grabs the empty DOM selection (xterm keeps its own selection model) and would clobber the clipboard. `cut`/`selectAll` roles are intentionally omitted so Ctrl+X/Ctrl+A reach terminal apps (nano, readline, tmux).
+- **Stuck mouse-mode cleanup:** a TUI that exits/crashes without disabling mouse tracking leaves the terminal emitting `<…M` mouse reports into the next program. `TerminalView` resets mouse modes (`?1000/1002/1003/1006/1015l`) on spawn, on alt-screen→shell handover, and on process exit. Inline TUIs (Codex) don't switch buffers, so there's also a safety net: `mouseOn` is tracked from the output stream, and when the terminal goes idle back at a Windows shell prompt (`SHELL_PROMPT_RE`, deliberately specific so it won't match a TUI's UI) with mouse still on, it's reset.
 
 ## Key Requirements (from spec.txt)
 
