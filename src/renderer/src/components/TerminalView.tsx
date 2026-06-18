@@ -293,13 +293,24 @@ export default function TerminalView({
           <span className="reconnect-banner__text">
             Reconnect: <code>{suggestReconnect}</code>
           </span>
-          <button className="reconnect-banner__btn" onClick={onReconnect}>
+          <button
+            className="reconnect-banner__btn"
+            onClick={() => {
+              onReconnect()
+              // Return focus to the terminal so the user can type the ssh
+              // password immediately (the button click stole focus).
+              termRef.current?.focus()
+            }}
+          >
             Reconnect
           </button>
           <button
             className="reconnect-banner__dismiss"
             aria-label="Dismiss"
-            onClick={onDismissReconnect}
+            onClick={() => {
+              onDismissReconnect()
+              termRef.current?.focus()
+            }}
           >
             ×
           </button>
