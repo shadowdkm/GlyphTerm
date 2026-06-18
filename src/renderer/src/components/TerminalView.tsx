@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { WebglAddon } from '@xterm/addon-webgl'
+import { CanvasAddon } from '@xterm/addon-canvas'
 import { TerminalStatus } from '@shared/ipc'
 
 interface Props {
@@ -67,15 +67,14 @@ export default function TerminalView({
     term.loadAddon(fit)
     term.open(containerRef.current!)
 
-    // GPU renderer — composites each frame to one canvas, so rapid TUI redraws
-    // (Codex/Claude Code) don't flicker like the default DOM renderer. Falls
-    // back to the DOM renderer if WebGL is unavailable or its context is lost.
+    // Canvas renderer — composites to a canvas so rapid TUI redraws
+    // (Codex/Claude Code) don't flicker like the default DOM renderer. Chosen
+    // over the WebGL addon, whose block-cursor compositing flickers during
+    // heavy output. Falls back to the DOM renderer if it fails to load.
     try {
-      const webgl = new WebglAddon()
-      webgl.onContextLoss(() => webgl.dispose())
-      term.loadAddon(webgl)
+      term.loadAddon(new CanvasAddon())
     } catch {
-      /* no WebGL — xterm keeps its default DOM renderer */
+      /* no canvas — xterm keeps its default DOM renderer */
     }
 
     fit.fit()
