@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { WebglAddon } from '@xterm/addon-webgl'
 import { TerminalStatus } from '@shared/ipc'
 
 interface Props {
@@ -65,6 +66,18 @@ export default function TerminalView({
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(containerRef.current!)
+
+    // GPU renderer — composites each frame to one canvas, so rapid TUI redraws
+    // (Codex/Claude Code) don't flicker like the default DOM renderer. Falls
+    // back to the DOM renderer if WebGL is unavailable or its context is lost.
+    try {
+      const webgl = new WebglAddon()
+      webgl.onContextLoss(() => webgl.dispose())
+      term.loadAddon(webgl)
+    } catch {
+      /* no WebGL — xterm keeps its default DOM renderer */
+    }
+
     fit.fit()
 
     termRef.current = term
