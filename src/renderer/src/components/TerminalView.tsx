@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { WebglAddon } from '@xterm/addon-webgl'
 import { TerminalStatus } from '@shared/ipc'
 
 interface Props {
@@ -49,6 +50,7 @@ export default function TerminalView({
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
+  const webglRef = useRef(false) // WebGL renderer attached yet?
   // Keep the latest callbacks without re-running the one-time setup effect.
   const onStatusRef = useRef(onStatus)
   const onDetectRef = useRef(onDetectReconnect)
@@ -67,13 +69,10 @@ export default function TerminalView({
     term.loadAddon(fit)
     term.open(containerRef.current!)
 
-    // Renderer: the default DOM renderer. We tried the WebGL and Canvas addons
-    // to reduce flicker under rapid TUI redraws (Codex), but both GPU/canvas
-    // renderers can FREEZE the display under sustained heavy output or after a
-    // hidden→shown tab toggle (the Canvas addon has no context-loss recovery).
-    // A frozen terminal is worse than flicker, so we stay on the robust DOM
-    // renderer. Revisit flicker separately (e.g. WebGL with onContextLoss +
-    // refresh-on-activate) if needed.
+    // Renderer note: the WebGL addon is attached lazily on first activation
+    // (see the active-effect below), never here on a possibly-hidden 0-size
+    // container — creating a GPU renderer on a hidden tab is what froze the
+    // display before.
 
     fit.fit()
 
@@ -251,17 +250,32 @@ export default function TerminalView({
   // Refit + focus whenever this tab becomes visible, and on container resize.
   useEffect(() => {
     if (!active) return
+    const term = termRef.current
+    const fit = fitRef.current
+    if (!term || !fit) return
+
+    // Attach the GPU renderer lazily on first activation — the container now
+    // has real dimensions (it was 0-size while hidden, which breaks GPU
+    // renderers). WebGL (not Canvas) because onContextLoss lets us fall back to
+    // the DOM renderer instead of freezing under heavy output / context loss.
+    if (!webglRef.current) {
+      try {
+        const addon = new WebglAddon()
+        addon.onContextLoss(() => addon.dispose()) // -> DOM renderer
+        term.loadAddon(addon)
+        webglRef.current = true
+      } catch {
+        /* WebGL unavailable — stay on the DOM renderer */
+      }
+    }
 
     const refit = () => {
-      const term = termRef.current
-      const fit = fitRef.current
-      if (!term || !fit) return
       fit.fit()
       window.glyph.resize(id, term.cols, term.rows)
     }
-
     refit()
-    termRef.current?.focus()
+    term.refresh(0, term.rows - 1) // repaint cleanly after being hidden
+    term.focus()
 
     const observer = new ResizeObserver(refit)
     if (containerRef.current) observer.observe(containerRef.current)
