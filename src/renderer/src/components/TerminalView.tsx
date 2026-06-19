@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { CanvasAddon } from '@xterm/addon-canvas'
 import { TerminalStatus } from '@shared/ipc'
 
 interface Props {
@@ -68,15 +67,13 @@ export default function TerminalView({
     term.loadAddon(fit)
     term.open(containerRef.current!)
 
-    // Canvas renderer — composites to a canvas so rapid TUI redraws
-    // (Codex/Claude Code) don't flicker like the default DOM renderer. Chosen
-    // over the WebGL addon, whose block-cursor compositing flickers during
-    // heavy output. Falls back to the DOM renderer if it fails to load.
-    try {
-      term.loadAddon(new CanvasAddon())
-    } catch {
-      /* no canvas — xterm keeps its default DOM renderer */
-    }
+    // Renderer: the default DOM renderer. We tried the WebGL and Canvas addons
+    // to reduce flicker under rapid TUI redraws (Codex), but both GPU/canvas
+    // renderers can FREEZE the display under sustained heavy output or after a
+    // hidden→shown tab toggle (the Canvas addon has no context-loss recovery).
+    // A frozen terminal is worse than flicker, so we stay on the robust DOM
+    // renderer. Revisit flicker separately (e.g. WebGL with onContextLoss +
+    // refresh-on-activate) if needed.
 
     fit.fit()
 
