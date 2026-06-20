@@ -21,16 +21,31 @@ interface Props {
 const IDLE_MS = 600
 
 /**
- * Mouse tracking is fully disabled. Stripping the DEC private-mode *enables*
- * from program output means xterm never turns mouse reporting on, so it never
- * sends mouse reports — nothing can leak `<…M` codes into a (possibly remote)
- * app's input. Stripping reports from input is a backstop. Trade-off: no
- * click/scroll inside TUIs, which is the desired behavior here.
+ * Mouse handling. We keep tracking ENABLED so TUIs get wheel-scroll and clicks,
+ * but drop mouse-*motion* reports from input: those fire on every mouse move
+ * and are what flood/leak `<…M` text when a TUI leaves mouse mode stuck on.
+ * As a backstop for the rarer stuck click/wheel, mouse modes are also reset
+ * when a TUI hands back to the shell / exits (tracked via the *On/*Off REs and
+ * the shell-prompt RE).
  */
+// SGR mouse report: ESC [ < Cb ; Cx ; Cy (M|m).
 // eslint-disable-next-line no-control-regex
-const MOUSE_MODE_RE = /\x1b\[\?(?:1000|1001|1002|1003|1005|1006|1015)[hl]/g
+const SGR_MOUSE_RE = /\x1b\[<(\d+);\d+;\d+[Mm]/g
+// Output sequences that enable / disable mouse tracking.
 // eslint-disable-next-line no-control-regex
-const MOUSE_REPORT_RE = /\x1b\[(?:M[\s\S]{3}|<\d+;\d+;\d+[Mm]|\d+;\d+;\d+M)/g
+const MOUSE_ON_RE = /\x1b\[\?100[0-3]h/
+// eslint-disable-next-line no-control-regex
+const MOUSE_OFF_RE = /\x1b\[\?100[0-3]l/
+/** Windows shell prompt (drive path ending in `>`); specific so it won't match a TUI's UI. */
+const SHELL_PROMPT_RE = /[A-Za-z]:\\[^\n]*>\s*$/
+
+/** Drop motion-only SGR mouse reports (motion bit 0x20 set, not wheel 0x40); keep clicks & wheel. */
+function dropMouseMotion(s: string): string {
+  return s.replace(SGR_MOUSE_RE, (m, cb: string) => {
+    const b = parseInt(cb, 10)
+    return (b & 32) !== 0 && (b & 64) === 0 ? '' : m
+  })
+}
 
 /**
  * Owns one xterm.js instance bound to the PTY of matching `id`. The instance
@@ -79,7 +94,12 @@ export default function TerminalView({
     termRef.current = term
     fitRef.current = fit
 
+    // Clear any mouse mode a previous shell/app may have left enabled.
+    const resetMouseModes = (): void =>
+      term.write('\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l')
+
     window.glyph.createTerminal(id, { cwd, cols: term.cols, rows: term.rows })
+    resetMouseModes()
 
     // Detect `ssh …` commands to remember for reconnect-on-restore. Two
     // sources so we catch every way a command reaches the prompt:
@@ -118,8 +138,8 @@ export default function TerminalView({
     }
 
     const inputSub = term.onData((raw) => {
-      // Backstop: never forward mouse reports to the PTY.
-      const data = raw.replace(MOUSE_REPORT_RE, '')
+      // Forward input, but never the flood of mouse-motion reports.
+      const data = dropMouseMotion(raw)
       if (!data) return
       window.glyph.write(id, data)
       for (const ch of data) {
@@ -183,6 +203,7 @@ export default function TerminalView({
       /\x1b\[\?(?:1049|1047|47|2026)h/
     let everTui = false
     let everAlt = false
+    let mouseOn = false // mouse tracking currently enabled (tracked from output)
     let idleTimer: ReturnType<typeof setTimeout> | undefined
 
     const markTui = (): void => {
@@ -193,6 +214,15 @@ export default function TerminalView({
       term.options.cursorBlink = false
     }
     const classifyQuiet = (): void => {
+      // Backstop for inline TUIs (Codex): if quiet, back at a real shell prompt,
+      // but mouse tracking is still on, clear it so a stray click/scroll can't
+      // leak into the next command.
+      if (mouseOn && term.buffer.active.type === 'normal') {
+        if (SHELL_PROMPT_RE.test(readPromptLine())) {
+          resetMouseModes()
+          mouseOn = false
+        }
+      }
       if (!everTui) {
         onStatusRef.current(id, 'plain')
         return
@@ -213,6 +243,11 @@ export default function TerminalView({
         markTui()
         onStatusRef.current(id, 'running')
       } else {
+        // alt-screen TUI returned to the shell — clear any mouse mode it left on.
+        if (everAlt) {
+          resetMouseModes()
+          mouseOn = false
+        }
         classifyQuiet()
       }
       scheduleClassify()
@@ -221,14 +256,17 @@ export default function TerminalView({
     // PTY output -> this terminal (filtered by id).
     const offData = window.glyph.onData((e) => {
       if (e.id !== id) return
-      // Strip mouse-tracking enables so xterm never starts reporting.
-      term.write(e.data.replace(MOUSE_MODE_RE, ''))
+      term.write(e.data)
       if (TUI_ENTER_RE.test(e.data)) markTui()
+      if (MOUSE_ON_RE.test(e.data)) mouseOn = true
+      else if (MOUSE_OFF_RE.test(e.data)) mouseOn = false
       onStatusRef.current(id, everTui ? 'running' : 'plain')
       scheduleClassify()
     })
     const offExit = window.glyph.onExit((e) => {
       if (e.id !== id) return
+      resetMouseModes()
+      mouseOn = false
       term.write('\r\n\x1b[90m[process exited]\x1b[0m\r\n')
       clearTimeout(idleTimer)
       onStatusRef.current(id, everTui ? 'idle' : 'plain')
